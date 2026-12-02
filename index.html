@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HisabPulse V3 — Business Cash Vitals & Reconciliation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #F6F7F5; color: #18221D; }
+    .card { background: #FFFFFF; border: 1px solid #E5E8E4; border-radius: 16px; box-shadow: 0 2px 10px rgba(24, 34, 29, 0.03); }
+    .badge-green { background: #E6F4EC; color: #166534; }
+    .badge-amber { background: #FEF3C7; color: #92400E; }
+    .badge-red { background: #FEE2E2; color: #991B1B; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #FFFFFF; }
+      .card { box-shadow: none; border: 1px solid #D1D5DB; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+
+  <!-- Top Navigation -->
+  <header class="bg-white border-b border-[#E5E8E4] sticky top-0 z-20 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-[#1B4332] text-white flex items-center justify-center font-bold text-lg">HP</div>
+        <div>
+          <span class="font-semibold text-base tracking-tight text-[#18221D]">HisabPulse</span>
+          <span class="hidden sm:inline-block ml-2 text-xs px-2 py-0.5 rounded-full bg-[#EDF2EE] text-[#2D5A43] font-medium">Auto-Saved Locally</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap justify-end">
+        <button onclick="toggleLang()" id="langBtn" class="text-xs font-semibold px-3 py-2 rounded-xl border border-[#1B4332] text-[#1B4332] hover:bg-[#EDF2EE] transition">
+          Roman Urdu
+        </button>
+        <button onclick="loadPreset('ecom')" class="text-xs font-medium px-3 py-2 rounded-xl bg-[#EDF2EE] hover:bg-[#DFE8E1] text-[#1B4332] transition">
+          E-Com Demo
+        </button>
+        <button onclick="loadPreset('wholesale')" class="text-xs font-medium px-3 py-2 rounded-xl bg-[#EDF2EE] hover:bg-[#DFE8E1] text-[#1B4332] transition">
+          Bolton Wholesale Demo
+        </button>
+        <button onclick="window.print()" class="text-xs font-semibold px-3 py-2 rounded-xl border border-[#D4DDD6] hover:bg-gray-50 text-[#18221D] transition">
+          Export PDF
+        </button>
+        <button onclick="shareWhatsAppSummary()" class="text-xs font-semibold px-3 py-2 rounded-xl bg-[#1B4332] hover:bg-[#143326] text-white transition">
+          WhatsApp Report
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+
+    <!-- Hero -->
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-3">
+      <div>
+        <p class="text-xs uppercase tracking-wider font-semibold text-[#4A6B58]">Executive Financial Vitals</p>
+        <h1 id="heroTitle" class="text-2xl sm:text-3xl font-bold tracking-tight mt-1">Your whole business cash flow in one clear view</h1>
+        <p class="text-sm text-[#58665E] mt-1">Auto-saved in your browser. Upload raw Bank/COD CSVs or log daily cash & credit entries.</p>
+      </div>
+      <div class="flex items-center gap-2 no-print">
+        <input id="clientNameInput" type="text" value="Karachi Trading Co." onchange="saveState()" class="text-xs font-semibold text-[#18221D] bg-white px-3.5 py-2 rounded-xl border border-[#E5E8E4] focus:outline-none focus:border-[#1B4332]" />
+        <button onclick="clearAllData()" class="text-xs text-[#991B1B] hover:underline px-2">Reset</button>
+      </div>
+    </div>
+
+    <!-- Quick Entry Bar -->
+    <section class="card p-5 no-print">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 id="quickEntryTitle" class="text-sm font-bold text-[#18221D]">Quick Transaction / Daily Entry</h2>
+          <p class="text-xs text-[#58665E]">Log cash sales, supplier payments, operating expenses, or customer credit (Udhaar/COD).</p>
+        </div>
+        <span id="toastMsg" class="text-xs font-semibold text-[#166534]"></span>
+      </div>
+
+      <form onsubmit="addQuickEntry(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <select id="entryType" class="rounded-xl border border-[#CFD9D2] px-3 py-2.5 text-xs font-medium bg-[#FAFBF9]">
+          <option value="cash_sale">Cash / Raast Sale (+In)</option>
+          <option value="stock_buy">Stock / Supplier Payment (-Out)</option>
+          <option value="kharcha">Operating Expense / Kharcha (-Out)</option>
+          <option value="udhaar_out">Receivable / Udhaar Given (Pending)</option>
+          <option value="udhaar_in">Receivable / Udhaar Collected (+In)</option>
+        </select>
+
+        <input id="entryNote" type="text" required placeholder="Party or description (e.g. PostEx / Bolton Stock)" class="rounded-xl border border-[#CFD9D2] px-3 py-2.5 text-xs bg-white lg:col-span-2" />
+
+        <input id="entryAmount" type="number" step="1" min="1" required placeholder="Amount (PKR) *" class="rounded-xl border border-[#CFD9D2] px-3 py-2.5 text-xs font-semibold bg-white" />
+
+        <button type="submit" class="rounded-xl bg-[#1B4332] hover:bg-[#143326] text-white text-xs font-bold py-2.5 px-4 transition">
+          + Add Entry
+        </button>
+      </form>
+    </section>
+
+    <!-- 4 Core Vitals Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="card p-5">
+        <div class="flex items-center justify-between">
+          <span id="lblCard1" class="text-xs font-medium text-[#58665E]">Closing Cash & Bank</span>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full badge-green">Liquid</span>
+        </div>
+        <p id="kpiClosingCash" class="text-2xl font-bold mt-2 tracking-tight">PKR 0</p>
+        <p id="kpiOpeningNote" class="text-xs text-[#58665E] mt-1">Opening: PKR 0</p>
+      </div>
+
+      <div class="card p-5">
+        <div class="flex items-center justify-between">
+          <span id="lblCard2" class="text-xs font-medium text-[#58665E]">Net Operating Surplus</span>
+          <span id="surplusBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full badge-green">Positive</span>
+        </div>
+        <p id="kpiNetSurplus" class="text-2xl font-bold mt-2 tracking-tight">PKR 0</p>
+        <p id="kpiInOutNote" class="text-xs text-[#58665E] mt-1">In vs Out</p>
+      </div>
+
+      <div class="card p-5">
+        <div class="flex items-center justify-between">
+          <span id="lblCard3" class="text-xs font-medium text-[#58665E]">Stuck COD & Receivables</span>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full badge-amber">Uncollected</span>
+        </div>
+        <p id="kpiStuckCod" class="text-2xl font-bold mt-2 tracking-tight text-[#B45309]">PKR 0</p>
+        <p id="kpiStuckCount" class="text-xs text-[#58665E] mt-1">0 pending items</p>
+      </div>
+
+      <div class="card p-5">
+        <div class="flex items-center justify-between">
+          <span id="lblCard4" class="text-xs font-medium text-[#58665E]">Cash Runway & RTO %</span>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full badge-red">Health</span>
+        </div>
+        <p id="kpiRunway" class="text-2xl font-bold mt-2 tracking-tight">0.0 Mos</p>
+        <p id="kpiRtoNote" class="text-xs text-[#58665E] mt-1">Return / Loss Rate: 0%</p>
+      </div>
+    </section>
+
+    <!-- Smart CSV Upload + Column Mapper -->
+    <section class="card p-5 no-print">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-semibold text-[#18221D]">Smart CSV Reconciler (Meezan, HBL, UBL, PostEx, Leopards, TCS)</h3>
+          <p class="text-xs text-[#58665E]">Upload any raw CSV—auto-detects Date, Description, Debit/Credit, or Courier COD columns.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <label class="px-3.5 py-2 text-xs font-semibold bg-[#FAFBF9] border border-[#CFD9D2] hover:border-[#1B4332] rounded-xl cursor-pointer">
+            + Upload Bank CSV <input type="file" accept=".csv" class="hidden" onchange="handleSmartCsv(event, 'bank')" />
+          </label>
+          <label class="px-3.5 py-2 text-xs font-semibold bg-[#FAFBF9] border border-[#CFD9D2] hover:border-[#1B4332] rounded-xl cursor-pointer">
+            + Upload COD / Receivable CSV <input type="file" accept=".csv" class="hidden" onchange="handleSmartCsv(event, 'cod')" />
+          </label>
+          <button onclick="downloadSampleCSVs()" class="px-3.5 py-2 text-xs font-medium bg-white border border-[#D4DDD6] rounded-xl hover:bg-gray-50">
+            Download Sample CSVs
+          </button>
+        </div>
+      </div>
+
+      <!-- Dynamic Column Mapper Modal/Bar (Appears only if unknown headers are uploaded) -->
+      <div id="mapperBox" class="hidden mt-4 pt-4 border-t border-[#E5E8E4] bg-[#FAFBF9] p-4 rounded-xl">
+        <p class="text-xs font-bold text-[#1B4332] mb-2">Map Your CSV Columns (<span id="mapperFileName"></span>)</p>
+        <div id="mapperFields" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3"></div>
+        <button onclick="applyColumnMapping()" class="px-4 py-2 bg-[#1B4332] text-white text-xs font-semibold rounded-lg">Import Mapped Rows</button>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="card p-5 lg:col-span-2">
+        <h3 class="text-sm font-semibold text-[#18221D] mb-1">Cash Flow Trajectory (Inflows vs. Outflows)</h3>
+        <p class="text-xs text-[#58665E] mb-4">Net liquidity movement across recorded transactions</p>
+        <div class="h-64"><canvas id="cashflowChart"></canvas></div>
+      </div>
+      <div class="card p-5">
+        <h3 class="text-sm font-semibold text-[#18221D] mb-1">Outflow & Expense Breakdown</h3>
+        <p class="text-xs text-[#58665E] mb-4">Where cash is allocated</p>
+        <div class="h-64"><canvas id="expenseChart"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Tables -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Receivables / COD Table with 1-Click Settle -->
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-[#18221D]">Receivables & Unsettled COD Audit</h3>
+            <p class="text-xs text-[#58665E]">Click "Mark Paid" when courier or party settles cash</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[#E5E8E4] text-[11px] uppercase text-[#58665E]">
+                <th class="py-2">Party / Tracking</th>
+                <th class="py-2">Source</th>
+                <th class="py-2">Net PKR</th>
+                <th class="py-2 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="codTableBody" class="text-xs divide-y divide-[#F0F2EF]"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Auto-Tagged Ledger -->
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-[#18221D]">Categorized Cash & Bank Ledger</h3>
+            <p class="text-xs text-[#58665E]">Auto-tagged using Karachi business narration rules</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[#E5E8E4] text-[11px] uppercase text-[#58665E]">
+                <th class="py-2">Date</th>
+                <th class="py-2">Narration</th>
+                <th class="py-2">Category</th>
+                <th class="py-2 text-right">PKR</th>
+              </tr>
+            </thead>
+            <tbody id="bankTableBody" class="text-xs divide-y divide-[#F0F2EF]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'hisabpulse_v3_state';
+    let romanUrdu = false;
+    let pendingRawCsv = null;
+    let pendingCsvType = null;
+    let cashflowChartInstance = null;
+    let expenseChartInstance = null;
+
+    const presets = {
+      ecom: {
+        client: 'Karachi D2C Store',
+        bank: [
+          { Date: '2026-11-01', Description: 'OPENING BALANCE B/F', Debit: 0, Credit: 0, Balance: 420000 },
+          { Date: '2026-11-03', Description: 'IBFT CR POSTEX SETTLEMENT BATCH 104', Debit: 0, Credit: 185000, Balance: 605000 },
+          { Date: '2026-11-05', Description: 'RAAST DR BOLTON MARKET WHOLESALE STOCK', Debit: 145000, Credit: 0, Balance: 460000 },
+          { Date: '2026-11-08', Description: 'POS INTL META ADS FB/IG', Debit: 62000, Credit: 0, Balance: 398000 },
+          { Date: '2026-11-11', Description: 'IBFT CR LEOPARDS COURIER COD PAYOUT', Debit: 0, Credit: 142500, Balance: 540500 },
+          { Date: '2026-11-28', Description: 'IBFT DR STAFF SALARIES NOV 2026', Debit: 115000, Credit: 0, Balance: 425500 }
+        ],
+        cod: [
+          { TrackingID: 'PX-884195', Date: '2026-11-26', Courier: 'PostEx', CODAmount: 6200, Fee: 250, Status: 'Delivered', Settled: 'No' },
+          { TrackingID: 'LP-339012', Date: '2026-11-27', Courier: 'Leopards', CODAmount: 8500, Fee: 310, Status: 'Delivered', Settled: 'No' },
+          { TrackingID: 'LP-339044', Date: '2026-11-24', Courier: 'Leopards', CODAmount: 3800, Fee: 200, Status: 'Returned', Settled: 'N/A' },
+          { TrackingID: 'TCS-99102', Date: '2026-11-28', Courier: 'TCS', CODAmount: 11200, Fee: 380, Status: 'Delivered', Settled: 'No' }
+        ]
+      },
+      wholesale: {
+        client: 'Bolton & Lighthouse Traders',
+        bank: [
+          { Date: '2026-11-01', Description: 'OPENING GALLA + MEEZAN ACCOUNT', Debit: 0, Credit: 0, Balance: 650000 },
+          { Date: '2026-11-04', Description: 'RAAST CR SADDAR MOBILE ACCESSORY DEALER', Debit: 0, Credit: 240000, Balance: 890000 },
+          { Date: '2026-11-09', Description: 'IBFT DR IMPORT CLEARING / SUPPLIER', Debit: 310000, Credit: 0, Balance: 580000 },
+          { Date: '2026-11-15', Description: 'CASH SALE COUNTER RECEIPTS', Debit: 0, Credit: 175000, Balance: 755000 },
+          { Date: '2026-11-22', Description: 'BILL PAY K-ELECTRIC + GODOWN RENT', Debit: 68000, Credit: 0, Balance: 687000 }
+        ],
+        cod: [
+          { TrackingID: 'Al-Karam Mobile Shop', Date: '2026-11-20', Courier: 'Market Credit', CODAmount: 85000, Fee: 0, Status: 'Delivered', Settled: 'No' },
+          { TrackingID: 'Tariq Road Electronics', Date: '2026-11-25', Courier: 'Market Credit', CODAmount: 62000, Fee: 0, Status: 'Delivered', Settled: 'No' }
+        ]
+      }
+    };
+
+    let state = loadSavedState() || {
+      clientName: presets.ecom.client,
+      bank: [...presets.ecom.bank],
+      cod: [...presets.ecom.cod]
+    };
+
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    function saveState() {
+      state.clientName = document.getElementById('clientNameInput').value || 'Karachi Business';
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toastMsg');
+      el.innerText = msg;
+      setTimeout(() => { el.innerText = ''; }, 2500);
+    }
+
+    function formatPKR(num) {
+      return 'PKR ' + Math.round(num).toLocaleString('en-PK');
+    }
+
+    function parseNum(val) {
+      if (typeof val === 'number') return val;
+      if (!val) return 0;
+      return parseFloat(String(val).replace(/[^0-9.-]+/g, '')) || 0;
+    }
+
+    function categorizeNarration(desc, debit, credit) {
+      const d = (desc || '').toUpperCase();
+      if (d.includes('OPENING')) return 'Opening Balance';
+      if (credit > 0) {
+        if (d.includes('POSTEX') || d.includes('LEOPARDS') || d.includes('TCS') || d.includes('COD')) return 'COD Settlement';
+        if (d.includes('RAAST') || d.includes('IBFT') || d.includes('SALE') || d.includes('COLLECTED')) return 'Customer Sales';
+        return 'Other Inflow';
+      } else {
+        if (d.includes('META') || d.includes('FB') || d.includes('ADS') || d.includes('TIKTOK')) return 'Ads & Marketing';
+        if (d.includes('STOCK') || d.includes('WHOLESALE') || d.includes('SUPPLIER') || d.includes('IMPORT')) return 'Inventory / COGS';
+        if (d.includes('SALARY') || d.includes('SALARIES') || d.includes('STAFF')) return 'Payroll';
+        if (d.includes('K-ELECTRIC') || d.includes('RENT') || d.includes('BILL') || d.includes('SSGC')) return 'Rent & Utilities';
+        return 'Operating Expense';
+      }
+    }
+
+    function addQuickEntry(e) {
+      e.preventDefault();
+      const type = document.getElementById('entryType').value;
+      const note = document.getElementById('entryNote').value.trim();
+      const amt = parseFloat(document.getElementById('entryAmount').value) || 0;
+      if (!note || amt <= 0) return;
+
+      const today = new Date().toISOString().slice(0, 10);
+      const lastBal = state.bank.length ? parseNum(state.bank[state.bank.length - 1].Balance) : 0;
+
+      if (type === 'cash_sale' || type === 'udhaar_in') {
+        state.bank.push({
+          Date: today,
+          Description: `${type === 'cash_sale' ? 'SALE' : 'COLLECTED'}: ${note.toUpperCase()}`,
+          Debit: 0,
+          Credit: amt,
+          Balance: lastBal + amt
+        });
+      } else if (type === 'stock_buy' || type === 'kharcha') {
+        state.bank.push({
+          Date: today,
+          Description: `${type === 'stock_buy' ? 'STOCK/SUPPLIER' : 'EXPENSE'}: ${note.toUpperCase()}`,
+          Debit: amt,
+          Credit: 0,
+          Balance: Math.max(0, lastBal - amt)
+        });
+      } else if (type === 'udhaar_out') {
+        state.cod.push({
+          TrackingID: note,
+          Date: today,
+          Courier: 'Receivable',
+          CODAmount: amt,
+          Fee: 0,
+          Status: 'Delivered',
+          Settled: 'No'
+        });
+      }
+
+      document.getElementById('entryNote').value = '';
+      document.getElementById('entryAmount').value = '';
+      saveState();
+      renderDashboard();
+      showToast('Saved to local ledger');
+    }
+
+    function settleReceivable(index) {
+      const item = state.cod[index];
+      if (!item || item.Settled === 'Yes') return;
+      const net = parseNum(item.CODAmount) - parseNum(item.Fee);
+      item.Settled = 'Yes';
+
+      const today = new Date().toISOString().slice(0, 10);
+      const lastBal = state.bank.length ? parseNum(state.bank[state.bank.length - 1].Balance) : 0;
+      state.bank.push({
+        Date: today,
+        Description: `SETTLED: ${item.TrackingID} (${item.Courier})`,
+        Debit: 0,
+        Credit: net,
+        Balance: lastBal + net
+      });
+
+      saveState();
+      renderDashboard();
+      showToast(`Settled ${formatPKR(net)} into Cash/Bank!`);
+    }
+
+    function renderDashboard() {
+      document.getElementById('clientNameInput').value = state.clientName;
+      let openingBal = 0, closingBal = 0, totalIn = 0, totalOut = 0;
+      const expenseMap = {}, labels = [], ins = [], outs = [];
+
+      const bankBody = document.getElementById('bankTableBody');
+      bankBody.innerHTML = '';
+
+      state.bank.forEach((row, idx) => {
+        const debit = parseNum(row.Debit);
+        const credit = parseNum(row.Credit);
+        const bal = parseNum(row.Balance);
+        const desc = row.Description || row.Narration || '';
+        const date = row.Date || '';
+
+        if (idx === 0) openingBal = bal > 0 && debit === 0 && credit === 0 ? bal : (bal - credit + debit);
+        if (bal > 0) closingBal = bal;
+
+        const cat = categorizeNarration(desc, debit, credit);
+        if (cat !== 'Opening Balance') {
+          totalIn += credit;
+          totalOut += debit;
+          labels.push(date.slice(5) || desc.slice(0, 10));
+          ins.push(credit);
+          outs.push(debit);
+          if (debit > 0) expenseMap[cat] = (expenseMap[cat] || 0) + debit;
+
+          const amtHtml = credit > 0
+            ? `<span class="text-[#166534] font-semibold">+${Math.round(credit).toLocaleString()}</span>`
+            : `<span class="text-[#991B1B] font-semibold">-${Math.round(debit).toLocaleString()}</span>`;
+
+          bankBody.innerHTML += `
+            <tr>
+              <td class="py-2 text-[#58665E] whitespace-nowrap">${date}</td>
+              <td class="py-2 font-medium max-w-[180px] truncate" title="${desc}">${desc}</td>
+              <td class="py-2"><span class="px-2 py-0.5 rounded-md bg-[#F0F3F0] text-[#2D5A43] text-[11px] font-medium">${cat}</span></td>
+              <td class="py-2 text-right whitespace-nowrap">${amtHtml}</td>
+            </tr>
+          `;
+        }
+      });
+
+      if (closingBal === 0) closingBal = openingBal + totalIn - totalOut;
+      const netSurplus = totalIn - totalOut;
+      const runway = totalOut > 0 ? (closingBal / totalOut).toFixed(1) : '∞';
+
+      let stuckAmt = 0, stuckCount = 0, rtoCount = 0;
+      const codBody = document.getElementById('codTableBody');
+      codBody.innerHTML = '';
+
+      state.cod.forEach((item, idx) => {
+        const cod = parseNum(item.CODAmount);
+        const fee = parseNum(item.Fee);
+        const net = cod - fee;
+        const status = (item.Status || '').trim();
+        const settled = (item.Settled || '').trim();
+
+        if (status.toLowerCase() === 'returned' || status.toLowerCase() === 'rto') {
+          rtoCount++;
+        } else if (status.toLowerCase() === 'delivered' && settled.toLowerCase() !== 'yes') {
+          stuckAmt += net;
+          stuckCount++;
+        }
+
+        let actionCell = '';
+        if (settled.toLowerCase() === 'yes') {
+          actionCell = `<span class="text-[#166534] font-semibold">Paid</span>`;
+        } else if (status.toLowerCase() === 'returned' || status.toLowerCase() === 'rto') {
+          actionCell = `<span class="px-2 py-0.5 rounded-full badge-red">RTO / Loss</span>`;
+        } else {
+          actionCell = `<button onclick="settleReceivable(${idx})" class="px-2.5 py-1 rounded-lg bg-[#FEF3C7] hover:bg-[#FDE68A] text-[#92400E] font-semibold transition">Mark Paid</button>`;
+        }
+
+        codBody.innerHTML += `
+          <tr>
+            <td class="py-2 font-medium">${item.TrackingID}</td>
+            <td class="py-2 text-[#58665E]">${item.Courier}</td>
+            <td class="py-2 font-semibold">${Math.round(net).toLocaleString()}</td>
+            <td class="py-2 text-right">${actionCell}</td>
+          </tr>
+        `;
+      });
+
+      const rtoRate = state.cod.length ? ((rtoCount / state.cod.length) * 100).toFixed(1) : 0;
+
+      document.getElementById('kpiClosingCash').innerText = formatPKR(closingBal);
+      document.getElementById('kpiOpeningNote').innerText = `Opening: ${formatPKR(openingBal)}`;
+      document.getElementById('kpiNetSurplus').innerText = (netSurplus >= 0 ? '+' : '') + formatPKR(netSurplus);
+      document.getElementById('kpiInOutNote').innerText = `In: ${formatPKR(totalIn)} | Out: ${formatPKR(totalOut)}`;
+
+      const surplusBadge = document.getElementById('surplusBadge');
+      surplusBadge.innerText = netSurplus >= 0 ? 'Cash Positive' : 'Net Burn';
+      surplusBadge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full ${netSurplus >= 0 ? 'badge-green' : 'badge-red'}`;
+
+      document.getElementById('kpiStuckCod').innerText = formatPKR(stuckAmt);
+      document.getElementById('kpiStuckCount').innerText = `${stuckCount} uncollected items`;
+      document.getElementById('kpiRunway').innerText = `${runway} Mos`;
+      document.getElementById('kpiRtoNote').innerText = `Return / Loss Rate: ${rtoRate}%`;
+
+      renderCharts(labels, ins, outs, expenseMap);
+    }
+
+    function renderCharts(labels, ins, outs, expenseMap) {
+      const ctx1 = document.getElementById('cashflowChart').getContext('2d');
+      if (cashflowChartInstance) cashflowChartInstance.destroy();
+      cashflowChartInstance = new Chart(ctx1, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Inflows (PKR)', data: ins, backgroundColor: '#1B4332', borderRadius: 6 },
+            { label: 'Outflows (PKR)', data: outs, backgroundColor: '#D97706', borderRadius: 6 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      const ctx2 = document.getElementById('expenseChart').getContext('2d');
+      if (expenseChartInstance) expenseChartInstance.destroy();
+      expenseChartInstance = new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(expenseMap),
+          datasets: [{
+            data: Object.values(expenseMap),
+            backgroundColor: ['#1B4332', '#2D6A4F', '#52B788', '#D97706', '#9CA3AF'],
+            borderWidth: 0
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } }
+      });
+    }
+
+    // Smart CSV Handling with Auto-Detect + Fallback Mapper
+    function handleSmartCsv(event, type) {
+      const file = event.target.files[0];
+      if (!file) return;
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: function(results) {
+          const rows = results.data;
+          if (!rows.length) return;
+          const headers = Object.keys(rows[0]);
+
+          if (type === 'bank' && headers.includes('Date') && (headers.includes('Description') || headers.includes('Narration'))) {
+            state.bank = rows;
+            saveState();
+            renderDashboard();
+            showToast(`Imported ${rows.length} bank rows!`);
+          } else if (type === 'cod' && headers.includes('TrackingID') && headers.includes('CODAmount')) {
+            state.cod = rows;
+            saveState();
+            renderDashboard();
+            showToast(`Imported ${rows.length} COD rows!`);
+          } else {
+            openColumnMapper(file.name, headers, rows, type);
+          }
+        }
+      });
+    }
+
+    function openColumnMapper(filename, headers, rows, type) {
+      pendingRawCsv = rows;
+      pendingCsvType = type;
+      document.getElementById('mapperFileName').innerText = filename;
+      const fieldsDiv = document.getElementById('mapperFields');
+      const targetCols = type === 'bank'
+        ? ['Date', 'Description', 'Debit', 'Credit', 'Balance']
+        : ['TrackingID', 'Courier', 'CODAmount', 'Status', 'Settled'];
+
+      fieldsDiv.innerHTML = targetCols.map(col => `
+        <div>
+          <label class="block text-[11px] font-semibold text-[#58665E] mb-1">${col}</label>
+          <select id="map_${col}" class="w-full rounded-lg border border-[#CFD9D2] px-2 py-1.5 text-xs bg-white">
+            <option value="">-- Ignore --</option>
+            ${headers.map(h => `<option value="${h}" ${h.toLowerCase().includes(col.toLowerCase()) ? 'selected' : ''}>${h}</option>`).join('')}
+          </select>
+        </div>
+      `).join('');
+
+      document.getElementById('mapperBox').classList.remove('hidden');
+    }
+
+    function applyColumnMapping() {
+      if (!pendingRawCsv) return;
+      if (pendingCsvType === 'bank') {
+        const dCol = document.getElementById('map_Date').value;
+        const descCol = document.getElementById('map_Description').value;
+        const debCol = document.getElementById('map_Debit').value;
+        const credCol = document.getElementById('map_Credit').value;
+        const balCol = document.getElementById('map_Balance').value;
+
+        state.bank = pendingRawCsv.map(r => ({
+          Date: r[dCol] || new Date().toISOString().slice(0, 10),
+          Description: r[descCol] || 'Transaction',
+          Debit: parseNum(r[debCol]),
+          Credit: parseNum(r[credCol]),
+          Balance: parseNum(r[balCol])
+        }));
+      } else {
+        const idCol = document.getElementById('map_TrackingID').value;
+        const cCol = document.getElementById('map_Courier').value;
+        const amtCol = document.getElementById('map_CODAmount').value;
+        const stCol = document.getElementById('map_Status').value;
+        const setCol = document.getElementById('map_Settled').value;
+
+        state.cod = pendingRawCsv.map(r => ({
+          TrackingID: r[idCol] || 'Item',
+          Courier: r[cCol] || 'Courier',
+          CODAmount: parseNum(r[amtCol]),
+          Fee: 0,
+          Status: r[stCol] || 'Delivered',
+          Settled: r[setCol] || 'No'
+        }));
+      }
+      document.getElementById('mapperBox').classList.add('hidden');
+      saveState();
+      renderDashboard();
+      showToast('Custom CSV mapped & imported!');
+    }
+
+    function loadPreset(key) {
+      state.clientName = presets[key].client;
+      state.bank = [...presets[key].bank];
+      state.cod = [...presets[key].cod];
+      saveState();
+      renderDashboard();
+    }
+
+    function clearAllData() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = { clientName: 'New Karachi Client', bank: [], cod: [] };
+      renderDashboard();
+    }
+
+    function toggleLang() {
+      romanUrdu = !romanUrdu;
+      document.getElementById('langBtn').innerText = romanUrdu ? 'English' : 'Roman Urdu';
+      document.getElementById('lblCard1').innerText = romanUrdu ? 'Galla & Bank Cash' : 'Closing Cash & Bank';
+      document.getElementById('lblCard2').innerText = romanUrdu ? 'Net Bachat / Surplus' : 'Net Operating Surplus';
+      document.getElementById('lblCard3').innerText = romanUrdu ? 'Baaqi Udhaar / Stuck COD' : 'Stuck COD & Receivables';
+      document.getElementById('lblCard4').innerText = romanUrdu ? 'Cash Runway & RTO %' : 'Cash Runway & RTO %';
+    }
+
+    function downloadSampleCSVs() {
+      const dl = (txt, name) => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' }));
+        a.download = name;
+        a.click();
+      };
+      dl(Papa.unparse(state.bank), 'HisabPulse_Bank_Sample.csv');
+      setTimeout(() => dl(Papa.unparse(state.cod), 'HisabPulse_COD_Sample.csv'), 300);
+    }
+
+    function shareWhatsAppSummary() {
+      const cash = document.getElementById('kpiClosingCash').innerText;
+      const flow = document.getElementById('kpiNetSurplus').innerText;
+      const udhaar = document.getElementById('kpiStuckCod').innerText;
+      const summary = `*${state.clientName} — HisabPulse Vitals*\nCash/Bank: ${cash}\nNet Cash Flow: ${flow}\nPending COD/Receivables: ${udhaar}`;
+      navigator.clipboard?.writeText(summary);
+      showToast('WhatsApp report copied!');
+    }
+
+    renderDashboard();
+  </script>
+</body>
+</html>
